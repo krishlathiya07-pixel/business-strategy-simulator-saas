@@ -1,8 +1,10 @@
 import time
 import logging
-from fastapi import FastAPI, Request, status
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
@@ -79,6 +81,28 @@ async def startup_event():
     finally:
         db.close()
 
-@app.get("/")
-async def root():
-    return {"message": "Welcome to Business Strategy Simulator API Pro"}
+@app.get("/health")
+async def health():
+    return {"status": "healthy"}
+
+
+DIST_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+if DIST_DIR.is_dir():
+    assets_dir = DIST_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        if full_path:
+            candidate = (DIST_DIR / full_path).resolve()
+            if candidate.is_file() and DIST_DIR.resolve() in candidate.parents:
+                return FileResponse(candidate)
+        return FileResponse(DIST_DIR / "index.html")
+else:
+    @app.get("/")
+    async def root():
+        return {"message": "Welcome to Business Strategy Simulator API Pro"}

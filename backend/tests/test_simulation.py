@@ -107,3 +107,9 @@ def test_agent_compare_and_validation(client: TestClient):
         json={"task": "invalid_task", "seed": 42, "difficulty": "medium"},
     )
     assert bad_res.status_code == 422
+
+
+def test_health_endpoint(client: TestClient):
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "healthy"}

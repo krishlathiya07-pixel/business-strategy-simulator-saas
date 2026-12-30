@@ -1,3 +1,13 @@
+---
+title: BizSim Pro
+emoji: 📊
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # BizSim Pro — Business Strategy Simulator SaaS
 
 > **Live Demo:** `[Live Demo URL Placeholder]`  
