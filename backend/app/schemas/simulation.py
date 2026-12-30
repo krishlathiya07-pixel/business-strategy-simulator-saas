@@ -1,5 +1,21 @@
-from typing import List, Optional
-from pydantic import BaseModel
+from typing import List, Literal, Optional
+from pydantic import BaseModel, Field
+
+TaskType = Literal["survive", "grow_market_share", "scale_profitably"]
+DifficultyType = Literal["easy", "medium", "hard"]
+ActionType = Literal[
+    "increase_marketing",
+    "decrease_marketing",
+    "hire_employees",
+    "layoff_employees",
+    "cut_costs",
+    "invest_in_rd",
+    "launch_product",
+    "expand_market",
+    "raise_prices",
+    "lower_prices",
+]
+
 
 class Competitor(BaseModel):
     name: str
@@ -7,6 +23,7 @@ class Competitor(BaseModel):
     strategy: str
     market_share: float
     description: str
+
 
 class SimulationState(BaseModel):
     revenue: float
@@ -32,11 +49,89 @@ class SimulationState(BaseModel):
     chart_share: Optional[List[float]] = []
     news_feed: Optional[List[dict]] = []
 
+
 class SimulationStep(BaseModel):
-    action: str
-    amount: float = 5000.0
+    action: ActionType
+    amount: float = Field(default=5000.0, ge=0.0, le=100000.0)
+
 
 class SimulationReset(BaseModel):
-    task: str = "grow_market_share"
-    seed: Optional[int] = 42
-    difficulty: str = "medium"
+    task: TaskType = "grow_market_share"
+    seed: Optional[int] = Field(default=42, ge=0, le=1000000)
+    difficulty: DifficultyType = "medium"
+
+
+class GuestSimulationReset(BaseModel):
+    guest_id: Optional[str] = Field(default=None, max_length=64)
+    task: TaskType = "grow_market_share"
+    seed: Optional[int] = Field(default=42, ge=0, le=1000000)
+    difficulty: DifficultyType = "medium"
+
+
+class GuestSimulationStep(BaseModel):
+    guest_id: str = Field(..., min_length=1, max_length=64)
+    action: ActionType
+    amount: float = Field(default=5000.0, ge=0.0, le=100000.0)
+
+
+class GuestSimulationState(SimulationState):
+    guest_id: str
+
+
+class AgentResetRequest(BaseModel):
+    task: TaskType = "grow_market_share"
+    seed: Optional[int] = Field(default=42, ge=0, le=1000000)
+    difficulty: DifficultyType = "medium"
+
+
+class AgentStepRequest(BaseModel):
+    session_id: Optional[str] = Field(default=None, max_length=64)
+    task: TaskType = "grow_market_share"
+    seed: Optional[int] = Field(default=42, ge=0, le=1000000)
+    difficulty: DifficultyType = "medium"
+
+
+class AgentActionOut(BaseModel):
+    action: str
+    amount: float
+
+
+class RewardBreakdown(BaseModel):
+    profit_points: float
+    share_points: float
+    csat_points: float
+    total: float
+
+
+class AgentStepResponse(BaseModel):
+    session_id: str
+    observation: dict
+    action: AgentActionOut
+    reason: str
+    reward: float
+    reward_breakdown: RewardBreakdown
+    new_state: dict
+    done: bool
+
+
+class AgentCompareRequest(BaseModel):
+    task: TaskType = "grow_market_share"
+    seed: Optional[int] = Field(default=42, ge=0, le=1000000)
+    difficulty: DifficultyType = "medium"
+
+
+class AgentCompareMetrics(BaseModel):
+    final_profit: float
+    final_share: float
+    final_rank: int
+    quarters: int
+    total_reward: float
+
+
+class AgentCompareResponse(BaseModel):
+    task: str
+    seed: int
+    difficulty: str
+    rule_agent: AgentCompareMetrics
+    random_agent: AgentCompareMetrics
+    winner: Literal["rule_agent", "random_agent", "tie"]

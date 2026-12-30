@@ -3,12 +3,12 @@ import logging
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from backend.app.api.v1 import api_router
 from backend.app.core.config import settings
+from backend.app.core.limiter import limiter
 
 # Configure structured logging
 logging.basicConfig(
@@ -16,9 +16,6 @@ logging.basicConfig(
     format='{"time": "%(asctime)s", "level": "%(levelname)s", "logger": "%(name)s", "message": "%(message)s"}'
 )
 logger = logging.getLogger(__name__)
-
-# Initialize rate limiter
-limiter = Limiter(key_func=get_remote_address)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -74,8 +71,8 @@ async def startup_event():
     
     db = SessionLocal()
     try:
-        # 🔥 TEST QUERY (SQLAlchemy version of SELECT NOW())
-        res = db.execute(text("SELECT NOW()")).fetchone()
+        # Test DB connection (works on both SQLite and PostgreSQL)
+        res = db.execute(text("SELECT 1")).fetchone()
         logger.info(f"DB Connected ✅ {res}")
     except Exception as err:
         logger.error(f"DB Error ❌ {str(err)}")

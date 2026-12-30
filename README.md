@@ -1,144 +1,159 @@
-# 🏢 BizSim Enterprise: Strategy Simulator SaaS
+# BizSim Pro — Business Strategy Simulator SaaS
 
-> A production-grade, full-stack Business Strategy Simulator built with an enterprise-level architecture. Features a reactive AI simulation engine, real-time analytics, and a secure multi-user environment.
+> **Live Demo:** `[Live Demo URL Placeholder]`  
+> **CI Status:** `[CI Badge Placeholder — .github/workflows/ci.yml]`  
+> **Play it yourself, or watch the AI agent play.**
 
-[![Frontend: React/Vite](https://img.shields.io/badge/Frontend-React%20%2F%20Vite-61DAFB?style=flat-square&logo=react)](https://vitejs.dev/)
-[![Backend: FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
-[![Database: PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791?style=flat-square&logo=postgresql)](https://www.postgresql.org/)
-[![Deployment: Railway/Vercel](https://img.shields.io/badge/Deployment-Railway%20%2F%20Vercel-000000?style=flat-square&logo=vercel)](https://vercel.com/)
-
----
-
-## 🚀 Key Features
-
-- **🧠 Advanced Simulation Engine**:
-    - **Reactive AI Competitors**: Rival companies (RivalCorp, MegaCo) dynamically react to your market share and pricing strategies.
-    - **Difficulty Scaling**: Choose between Easy, Medium, and Hard modes that affect market volatility and competitor aggression.
-    - **Stateful Persistence**: Resume your CEO career across devices with DB-backed session management.
-- **🔐 Enterprise Security**:
-    - **JWT Authentication**: Secure login/register with token-based access and persistent sessions.
-    - **Production Hardening**: Integrated Rate Limiting (SlowAPI), Input Sanitization, and CORS protection.
-- **📊 Real-time Dashboards**:
-    - **Interactive Analytics**: Powered by **Recharts** for visualizing revenue trends, profit margins, and market dominance.
-    - **Global Leaderboard**: Compete with other users for the highest cumulative reward scores.
-- **🛠️ Professional DevOps**:
-    - **Alembic Migrations**: Robust database schema management.
-    - **Dockerized Environment**: Full `docker-compose` setup for local development.
-    - **CI/CD Ready**: Configured for seamless deployment to Railway (Backend) and Vercel (Frontend).
+A full-stack **Business Strategy Simulation** web application built with **FastAPI**, **React (TypeScript + Vite)**, and **SQLAlchemy/Alembic**. Make CEO-level quarterly decisions against reactive AI competitors (`RivalCorp` and `MegaCo`), or watch the rule-based AI agent step through each quarter with live workflow reasoning.
 
 ---
 
-## 🏗️ Architecture & Stack
+## Screenshots
 
-### **Backend (Python 3.12 + FastAPI)**
-- **Modular Structure**: Service-based architecture with clean separation of concerns.
-- **ORM**: SQLAlchemy 2.0 with PostgreSQL/SQLite support.
-- **Migrations**: Alembic for version-controlled database schema.
-- **Monitoring**: Structured JSON logging and request timing middleware.
+| Guest Play Dashboard (Desktop) | Watch AI Agent Workflow (Desktop) |
+|---|---|
+| ![Guest Dashboard](docs/screenshots/guest-desktop.png) | ![Watch AI Agent](docs/screenshots/watch-agent-desktop.png) |
 
-### **Frontend (TypeScript + React + Vite)**
-- **UI Framework**: Tailwind CSS for a modern, Google-inspired design system.
-- **State Management**: Zustand for lightweight, high-performance global state.
-- **Data Visualization**: Recharts for dynamic, interactive financial charts.
-- **Routing**: React Router DOM with protected auth-based routes.
+| Guest Play (Mobile) | Watch AI Agent (Mobile) |
+|---|---|
+| ![Guest Mobile](docs/screenshots/guest-mobile.png) | ![Watch Agent Mobile](docs/screenshots/watch-agent-mobile.png) |
+
+## 3 Modes in One Project
+
+1. **Guest Play (`/`)** — Open the app and start playing immediately without creating an account (or sign in via `/login` to save progress to the database and leaderboard).
+2. **Watch AI Agent (`/watch-agent`)** — Watch the rule-based AI strategist live in a 5-node workflow (`Observation -> Agent Decision -> Action -> Environment Reacts -> Reward / Grader`) with Play/Pause/Step/Speed/Reset, reward breakdown, and **Compare vs Random**.
+3. **OpenEnv API (`openenv/`)** — Standalone OpenEnv-compliant environment (`server.py`, `baseline.py`, `graders.py`, `inference.py`, `openenv.yaml`). Run it directly from the `openenv/` directory:
+   ```powershell
+   cd openenv
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   .\.venv\Scripts\python.exe baseline.py
+   .\.venv\Scripts\python.exe server.py   # http://localhost:7860/health & /docs
+   ```
 
 ---
 
-## 📁 Project Structure
+## Architecture & Agent Workflow
 
-```text
-.
-├── backend/
-│   ├── app/
-│   │   ├── api/v1/         # Versioned API Endpoints (Auth, Users, Sim)
-│   │   ├── core/           # Security, JWT, Config (Pydantic Settings)
-│   │   ├── db/             # SQLAlchemy Session & Base Classes
-│   │   ├── models/         # Database Models (User, Session, History)
-│   │   ├── schemas/        # Pydantic Validation Schemas
-│   │   ├── services/       # Core Business & Simulation Logic
-│   │   └── main.py         # FastAPI Entry Point & Middleware
-│   └── tests/              # Pytest Suite (Auth & Simulation flows)
-├── frontend/
-│   ├── src/
-│   │   ├── components/     # UI Components & Protected Routes
-│   │   ├── services/       # API Integration (Axios)
-│   │   ├── store/          # Zustand State Stores
-│   │   └── App.tsx         # Main Dashboard UI
-│   ├── vite.config.ts      # Vite & Proxy Config
-│   └── tailwind.config.js  # Theme & Design Tokens
-├── alembic/                # DB Migrations
-├── docker-compose.yml      # Local Container Orchestration
-└── Procfile                # Railway Start Command
+```mermaid
+flowchart LR
+  UI["React + Vite Frontend<br/>Guest Play / Watch Agent / Login"] -->|/api/v1| API["FastAPI Backend"]
+  API -->|Guest & Agent-Step| MEM["In-Memory Sessions"]
+  API -->|Signed-In Career| DB["SQLite / PostgreSQL<br/>SQLAlchemy + Alembic"]
+  MEM --> ENV["BusinessStrategyEnv<br/>backend/environment.py"]
+  DB --> ENV
+  MEM --> AGENT["Rule-Based Strategist<br/>backend/app/services/agent_service.py"]
 ```
 
----
-
-## 📡 API Endpoints (v1)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/auth/register` | Register a new user profile |
-| `POST` | `/auth/login/access-token` | OAuth2 compatible token login |
-| `GET`  | `/users/me` | Get current user details |
-| `GET`  | `/simulation/state` | Fetch current active game state |
-| `POST` | `/simulation/step` | Take a strategic action (marketing, R&D, etc.) |
-| `POST` | `/simulation/reset` | Initialize a new session with difficulty/task |
-| `GET`  | `/simulation/leaderboard` | Get global top strategist rankings |
+### How the Watch Agent Workflow Runs (`Observation -> Decision -> Action -> Environment -> Reward`)
+1. **Observation:** Captures current quarterly metrics (`revenue`, `costs`, `profit`, `market_share`, `customer_satisfaction`, `product_quality`, `market_rank`).
+2. **Agent Decision:** `decide_agent_action(state, task)` evaluates profitability, cost-to-revenue ratio, market share, and satisfaction thresholds to produce a plain-English reason.
+3. **Action:** Submits the chosen move (`Increase Marketing`, `Invest in R&D`, `Expand Market`, `Cut Costs`, `Raise Prices`, `Lower Prices`) and budget to `BusinessStrategyEnv.step(...)`.
+4. **Environment & Competitors React:** Market events roll and reactive competitors (`RivalCorp`, `MegaCo`) respond to your share and pricing.
+5. **Reward / Grader:** Computes the step reward, quarterly profit/share deltas, and episode summary (`Total Reward`, `Best Quarter`, `Final Rank`) when `done` is true.
 
 ---
 
-## 🚀 Quick Start
+## Rule-Based Agent Benchmark (Seed `42`, `medium` difficulty)
 
-### **1. Local Development (Docker)**
-The easiest way to run the full stack locally:
-```bash
-docker-compose up --build
+| Task | Before Profit | After Profit | Before Share | After Share | Before Total Reward | After Total Reward |
+|---|---:|---:|---:|---:|---:|---:|
+| `survive` (4Q) | `$20,869.70` | `$20,869.70` | `21.88%` | `21.88%` | `11.190` | `11.190` |
+| `grow_market_share` (8Q) | `-$24,038.90` | `+$31,197.66` | `24.77%` | `19.97%` | `21.417` | `24.226` |
+| `scale_profitably` (12Q) | `$3,812.72` | `+$11,153.84` | `22.10%` | `21.25%` | `32.415` | `33.605` |
+
+---
+
+## Tech Stack
+
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic v2, JWT (`python-jose` + `passlib`), SlowAPI rate limiting
+- **Simulation Engine:** `backend/environment.py` (`BusinessStrategyEnv` with reactive competitors and market events) + `backend/app/services/agent_service.py` (rule-based agent with plain-English reasoning)
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Zustand, React Router, Recharts, Lucide Icons
+
+---
+
+## Local Setup (Verified)
+
+> **Prerequisite:** Python 3.12 (`>=3.10,<3.13`), Node.js LTS, and npm.
+
+### 1. Backend (run from the repo root)
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload --port 8000
 ```
-- Frontend: `http://localhost:5173`
-- Backend API: `http://localhost:8000`
-- API Docs: `http://localhost:8000/docs`
+- Local SQLite database (`sql_app.db`) is created automatically by Alembic—no `.env` or PostgreSQL setup is required for local development.
+- API docs: `http://localhost:8000/docs`
 
-### **2. Manual Setup**
-
-**Backend:**
-```bash
-cd backend
-pip install -r ../requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload
-```
-
-**Frontend:**
-```bash
+### 2. Frontend
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
+- App URL: `http://localhost:5173` (Vite proxies `/api` requests to `http://localhost:8000`)
 
 ---
 
-## 🌍 Deployment
+## Testing & Build
 
-### **Railway (Backend & Database)**
-1. Provision a **PostgreSQL** instance on Railway.
-2. Link your GitHub repo to a new service.
-3. Railway will auto-detect the `Procfile`.
-4. Add Env Vars: `DATABASE_URL`, `SECRET_KEY`, `BACKEND_CORS_ORIGINS`.
+```powershell
+# Install test dependencies (pytest, httpx)
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 
-### **Vercel (Frontend)**
-1. Import the `frontend/` directory to Vercel.
-2. Set `VITE_API_URL` to your Railway backend URL.
-3. Deploy.
+# Run backend tests
+.\.venv\Scripts\python.exe -m pytest backend/tests -v
 
----
-
-## 🧪 Testing
-Run the backend test suite (Auth + Sim flows):
-```bash
-python -m pytest backend/tests -v
+# Frontend TypeScript check & production build
+cd frontend
+npm run build
 ```
 
 ---
 
-## 🏆 Final Note
-This project was upgraded from a simple simulation into a **Production-Grade SaaS Platform**. It demonstrates best practices in full-stack engineering, secure API design, and cloud-native deployment.
+## Key API Endpoints (`/api/v1`)
+
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `GET` | `/simulation/guest/state` | Public | Get or start a guest simulation session |
+| `POST` | `/simulation/guest/step` | Public | Submit a strategic action in guest mode |
+| `POST` | `/simulation/guest/reset` | Public | Reset a guest session |
+| `POST` | `/simulation/agent-reset` | Public | Initialize a Watch Agent episode |
+| `POST` | `/simulation/agent-step` | Public | Step the rule-based agent (`observation`, `action`, `reason`, `reward`, `new_state`, `done`) |
+| `POST` | `/auth/register` | Public | Register a new user |
+| `POST` | `/auth/login/access-token` | Public | Obtain a JWT bearer token |
+| `GET` | `/simulation/state` | Bearer | Get active saved simulation state |
+| `POST` | `/simulation/step` | Bearer | Advance saved simulation by one quarter |
+| `GET` | `/simulation/leaderboard` | Public | Top rewards across saved sessions |
+
+---
+
+## Project Structure
+
+```text
+.
+├── alembic/                 # Database migrations
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/          # Auth, users, simulation, guest, and agent-step endpoints
+│   │   ├── core/            # Settings, JWT security, SlowAPI limiter
+│   │   ├── db/              # SQLAlchemy engine & base
+│   │   ├── models/          # User, GameSession, GameHistory
+│   │   ├── schemas/         # Pydantic request/response schemas
+│   │   ├── services/        # SimulationService & rule-based agent_service
+│   │   └── main.py          # FastAPI entry point
+│   ├── tests/               # Pytest suite (auth, simulation, guest, agent-step, compare)
+│   └── environment.py       # BusinessStrategyEnv simulation engine
+├── openenv/                 # Standalone OpenEnv environment (server.py, baseline.py, graders.py, openenv.yaml)
+├── frontend/
+│   └── src/
+│       ├── pages/           # WatchAgentPage.tsx
+│       ├── services/        # Axios API clients (authApi, simulationApi, guestApi, agentApi)
+│       ├── store/           # Zustand auth store
+│       └── App.tsx          # Guest & authenticated dashboard + routing
+├── requirements.txt         # Runtime Python dependencies
+├── requirements-dev.txt     # Test dependencies (pytest, httpx)
+├── Procfile                 # Production process command
+└── start.sh                 # Production startup script
+```

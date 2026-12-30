@@ -4,14 +4,12 @@ Implements full OpenEnv spec with typed Pydantic models.
 """
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 import uvicorn
 
-from server.environment import BusinessStrategyEnv
+from environment import BusinessStrategyEnv
 from graders import run_grader, GRADERS
-
 
 app = FastAPI(
     title="Business Strategy Simulation Environment",
@@ -26,18 +24,6 @@ def get_env(task: str) -> BusinessStrategyEnv:
         _envs[task] = BusinessStrategyEnv(task=task)
     return _envs[task]
 
-DASHBOARD_HTML = """
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Business Strategy Dashboard</title>
-</head>
-<body>
-    <h1>Business Strategy Simulation Dashboard</h1>
-    <p>Welcome to the dashboard. This is a placeholder for the actual dashboard content.</p>
-</body>
-</html>
-"""
 
 # ─── Typed OpenEnv Models ─────────────────────────────────────────────────────
 
@@ -52,11 +38,21 @@ class Observation(BaseModel):
     marketing_budget: float = Field(..., description="Current marketing spend")
     rd_investment: float = Field(..., description="Current R&D spend")
     product_quality: float = Field(..., ge=0.0, le=1.0)
+    profit_margin: Optional[float] = Field(None, description="Profit margin signal")
+    cost_efficiency: Optional[float] = Field(None, description="Cost efficiency signal")
+    growth_signal: Optional[float] = Field(None, description="Growth signal")
+    profit_trend: Optional[float] = Field(None, description="Recent profit trend")
+    last_reward: Optional[float] = Field(None, description="Previous step reward")
+    risk_level: Optional[float] = Field(None, description="Current risk indicator")
+    strategic_health: Optional[float] = Field(None, description="Strategic health signal")
+    growth_momentum: Optional[float] = Field(None, description="Growth momentum signal")
+    decision_quality: Optional[str] = Field(None, description="Assessment of the current decision")
+    final_summary: Optional[Dict[str, Any]] = Field(None, description="Final episode summary when done")
     quarter: int = Field(..., description="Current quarter number")
     max_quarters: int = Field(..., description="Max quarters for this task")
     task: str = Field(..., description="Current task name")
     done: bool = Field(..., description="Whether the episode has ended")
-    reward: float = Field(default=0.0, ge=0.0, le=1.0, description="Reward for this step")
+    reward: float = Field(default=0.0, ge=-1.0, le=1.0, description="Reward for this step")
     message: str = Field(default="", description="Human-readable summary")
 
 class Action(BaseModel):
@@ -161,34 +157,6 @@ def state(task: str = "survive"):
     s.setdefault("reward", 0.0)
     return s
 
-# Shared state
-env = BusinessStrategyEnv(task="grow_market_share", seed=42)
-history = []
-
-@app.get("/api/state")
-def api_state():
-    return env.state()
-
-@app.post("/api/step")
-def api_step(req: StepRequest):
-    result = env.step(req.action, req.amount)
-    history.append(result)
-    return result
-
-@app.post("/api/reset")
-def api_reset(req: ResetRequest):
-    global env, history
-    env = BusinessStrategyEnv(task=req.task, seed=req.seed)
-    history = []
-    return env.state()
-
-@app.get("/api/history")
-def api_history():
-    return {"history": history}          
-
-@app.get("/dashboard", response_class=HTMLResponse)
-def dashboard():
-    return 
 
 # ─── Additional Endpoints ─────────────────────────────────────────────────────
 
@@ -252,7 +220,4 @@ def baseline():
 
 
 if __name__ == "__main__":
-    uvicorn.run("server:app", host="0.0.0.0", port=7860, reload=False)
-    
-def main():
-    uvicorn.run("server:app", host="0.0.0.0", port=7860, reload=False)
+      uvicorn.run("server:app", host="0.0.0.0", port=7860, reload=False)    

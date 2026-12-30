@@ -4,7 +4,10 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.venv/
+venv/
 env/
+.pytest_cache/
 build/
 develop-eggs/
 dist/
@@ -46,3 +49,7 @@ frontend/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local agent skills
+.agents/
+skills-lock.json

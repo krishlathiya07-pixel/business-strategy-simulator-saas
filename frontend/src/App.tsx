@@ -1,8 +1,4 @@
-const formatNumber = (value: any, digits = 2): string => {
-  const num = Number(value);
-  return isNaN(num) ? "0.00" : num.toFixed(digits);
-};
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link, useNavigate } from 'react-router-dom';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -11,17 +7,23 @@ import {
 import { 
   TrendingUp, TrendingDown, Users, Target, Award, 
   BarChart3, PieChart as PieChartIcon, History, PlayCircle, RotateCcw,
-  LogOut, Shield, ChevronRight, LayoutDashboard, Trophy, Settings
+  LogOut, Shield, ChevronRight, LayoutDashboard, Trophy, Settings, Bot, LogIn
 } from 'lucide-react';
-import { simulationApi } from './services/api';
+import { simulationApi, guestApi } from './services/api';
 import { useAuthStore } from './store/useAuthStore';
-import { ProtectedRoute } from './components/ProtectedRoute';
+import { formatActionName, formatCurrency, formatNumber } from './utils/format';
+
+const WatchAgentPage = lazy(() =>
+  import('./pages/WatchAgentPage').then((m) => ({ default: m.WatchAgentPage }))
+);
 
 const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#6366f1'];
 
 // --- Dashboard Component ---
 const Dashboard: React.FC = () => {
-  const { user, logout } = useAuthStore();
+  const { user, token, logout } = useAuthStore();
+  const isGuest = !token;
+  const [guestId, setGuestId] = useState<string | null>(() => sessionStorage.getItem('guest_id'));
   const [state, setState] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
@@ -33,14 +35,31 @@ const Dashboard: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      const [stateRes, historyRes, leaderboardRes] = await Promise.all([
-        simulationApi.getState(),
-        simulationApi.getHistory(),
-        simulationApi.getLeaderboard()
-      ]);
-      setState(stateRes.data);
-      setHistory(historyRes.data.history);
-      setLeaderboard(leaderboardRes.data.leaderboard);
+      if (isGuest) {
+        const requests: Promise<any>[] = [
+          guestApi.getState(guestId, selectedTask, selectedDifficulty),
+          simulationApi.getLeaderboard(),
+        ];
+        if (guestId) {
+          requests.push(guestApi.getHistory(guestId));
+        }
+        const [stateRes, leaderboardRes, histRes] = await Promise.all(requests);
+        const gid = stateRes.data.guest_id;
+        setGuestId(gid);
+        sessionStorage.setItem('guest_id', gid);
+        setState(stateRes.data);
+        setHistory(histRes ? histRes.data.history : []);
+        setLeaderboard(leaderboardRes.data.leaderboard);
+      } else {
+        const [stateRes, historyRes, leaderboardRes] = await Promise.all([
+          simulationApi.getState(),
+          simulationApi.getHistory(),
+          simulationApi.getLeaderboard()
+        ]);
+        setState(stateRes.data);
+        setHistory(historyRes.data.history);
+        setLeaderboard(leaderboardRes.data.leaderboard);
+      }
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
@@ -50,14 +69,21 @@ const Dashboard: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [isGuest]);
 
   const handleStep = async (action: string) => {
     try {
-      const res = await simulationApi.step(action, amount);
-      setState(res.data);
-      const histRes = await simulationApi.getHistory();
-      setHistory(histRes.data.history);
+      if (isGuest && guestId) {
+        const res = await guestApi.step(guestId, action, amount);
+        setState(res.data);
+        const histRes = await guestApi.getHistory(guestId);
+        setHistory(histRes.data.history);
+      } else {
+        const res = await simulationApi.step(action, amount);
+        setState(res.data);
+        const histRes = await simulationApi.getHistory();
+        setHistory(histRes.data.history);
+      }
     } catch (error) {
       console.error('Error taking step:', error);
     }
@@ -65,9 +91,18 @@ const Dashboard: React.FC = () => {
 
   const handleReset = async () => {
     try {
-      const res = await simulationApi.reset(selectedTask, selectedDifficulty, Math.floor(Math.random() * 10000));
-      setState(res.data);
-      setHistory([]);
+      if (isGuest) {
+        const res = await guestApi.reset(guestId, selectedTask, selectedDifficulty, Math.floor(Math.random() * 10000));
+        const gid = res.data.guest_id;
+        setGuestId(gid);
+        sessionStorage.setItem('guest_id', gid);
+        setState(res.data);
+        setHistory([]);
+      } else {
+        const res = await simulationApi.reset(selectedTask, selectedDifficulty, Math.floor(Math.random() * 10000));
+        setState(res.data);
+        setHistory([]);
+      }
       const leaderRes = await simulationApi.getLeaderboard();
       setLeaderboard(leaderRes.data.leaderboard);
     } catch (error) {
@@ -118,9 +153,9 @@ const Dashboard: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased">
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased overflow-x-hidden">
       {/* Top Header */}
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between sticky top-0 z-50 shadow-sm">
+      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-50 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="bg-blue-600 text-white p-2 rounded-xl shadow-lg shadow-blue-100">
             <LayoutDashboard size={24} />
@@ -144,55 +179,106 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-4">
+          <Link
+            to="/watch-agent"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all shadow-sm"
+          >
+            <Bot size={15} /> Watch AI Agent
+          </Link>
           <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
             <RotateCcw size={14} className="text-blue-500" />
             <span className="text-sm font-bold text-slate-700">Q{state.quarter} <span className="text-slate-300 mx-1">/</span> {state.max_quarters}</span>
           </div>
-          <div className="flex items-center gap-3 pl-6 border-l border-slate-200">
-            <div className="text-right">
-              <div className="text-xs font-bold text-slate-900">{user?.full_name || user?.email}</div>
-              <div className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">Online</div>
+          {isGuest ? (
+            <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
+              <div className="text-right">
+                <div className="text-xs font-bold text-slate-900">Guest Demo</div>
+                <div className="text-[10px] font-bold text-amber-600">Progress not saved</div>
+              </div>
+              <Link
+                to="/login"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-all"
+              >
+                <LogIn size={14} /> Sign in to save
+              </Link>
             </div>
-            <button 
-              onClick={() => { logout(); navigate('/login'); }}
-              className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full transition-all"
-            >
-              <LogOut size={20} />
-            </button>
-          </div>
+          ) : (
+            <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
+              <div className="text-right">
+                <div className="text-xs font-bold text-slate-900">{user?.full_name || user?.email}</div>
+                <div className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">Online</div>
+              </div>
+              <button 
+                onClick={() => { logout(); navigate('/login'); }}
+                className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-full transition-all"
+              >
+                <LogOut size={20} />
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="grid grid-cols-12 gap-6 p-6 max-w-[1600px] mx-auto">
+      {/* Compact Landing Hero */}
+      <section className="max-w-[1600px] mx-auto px-4 sm:px-6 pt-4">
+        <div className="bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 text-white rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-sm sm:text-base font-extrabold tracking-tight">
+              Play it yourself, or watch the AI agent play
+            </h2>
+            {isGuest ? (
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                Guest Demo — progress not saved
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <a
+              href="#strategic-terminal"
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black transition-all shadow-sm"
+            >
+              Play as Guest
+            </a>
+            <Link
+              to="/watch-agent"
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black transition-all shadow-sm"
+            >
+              <Bot size={15} /> Watch AI Agent
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <main className="grid grid-cols-12 gap-4 p-4 sm:p-6 max-w-[1600px] mx-auto">
         {/* Sidebar Controls */}
-        <div className="col-span-12 lg:col-span-3 space-y-6">
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-            <div className="flex items-center justify-between mb-6">
+        <div className="col-span-12 lg:col-span-3 space-y-4">
+          <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+            <div className="flex items-center justify-between mb-3">
               <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest">Financial Summary</h2>
-              <div className={`text-xs font-bold px-2 py-1 rounded ${state.profit >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-                {state.profit >= 0 ? '+' : ''}{formatNumber((state.profit / state.revenue) * 100)}% Margin
+              <div className={`text-xs font-bold px-2 py-0.5 rounded ${state.profit >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                {state.profit >= 0 ? '+' : ''}{formatNumber((state.profit / Math.max(state.revenue, 1)) * 100)}% Margin
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-4">
-              <StatCard label="Total Revenue" value={`$${state.revenue.toLocaleString()}`} icon={<TrendingUp size={16} />} color="blue" />
-              <StatCard label="Net Profit" value={`$${state.profit.toLocaleString()}`} icon={<Award size={16} />} color={state.profit >= 0 ? "emerald" : "rose"} />
-              <StatCard label="Market Share" value={`${formatNumber(state.market_share * 100)}%`} icon={<PieChartIcon size={16} />} color="indigo" />
+            <div className="grid grid-cols-1 gap-2.5">
+              <StatCard label="Total Revenue" value={formatCurrency(state.revenue)} icon={<TrendingUp size={15} />} color="blue" />
+              <StatCard label="Net Profit" value={formatCurrency(state.profit)} icon={<Award size={15} />} color={state.profit >= 0 ? "emerald" : "rose"} />
+              <StatCard label="Market Share" value={`${formatNumber(state.market_share * 100)}%`} icon={<PieChartIcon size={15} />} color="indigo" />
             </div>
-            <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-3 gap-2">
+            <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2">
               <MiniStat label="Staff" value={state.employees} />
               <MiniStat label="CSAT" value={`${formatNumber(state.customer_satisfaction * 100)}%`} />
               <MiniStat label="Quality" value={`${formatNumber(state.product_quality * 100)}%`} />
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-            <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">Strategic Terminal</h2>
-            <div className="space-y-5">
+          <div id="strategic-terminal" className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+            <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Strategic Terminal</h2>
+            <div className="space-y-3">
               <div>
-                <div className="flex justify-between mb-1.5">
+                <div className="flex justify-between mb-1">
                   <label className="text-xs font-bold text-slate-500">Investment Pool</label>
-                  <span className="text-xs font-black text-blue-600">${amount.toLocaleString()}</span>
+                  <span className="text-xs font-black text-blue-600">{formatCurrency(amount, 0)}</span>
                 </div>
                 <input 
                   type="range" 
@@ -202,21 +288,21 @@ const Dashboard: React.FC = () => {
                   className="w-full h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-blue-600"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <ActionBtn label="Marketing" onClick={() => handleStep('increase_marketing')} icon="📣" />
-                <ActionBtn label="R&D Lab" onClick={() => handleStep('invest_in_rd')} icon="🔬" />
-                <ActionBtn label="Expansion" onClick={() => handleStep('expand_market')} icon="🌍" />
-                <ActionBtn label="Hiring" onClick={() => handleStep('hire_employees')} icon="👷" />
-                <ActionBtn label="Launch" onClick={() => handleStep('launch_product')} icon="🚀" />
-                <ActionBtn label="Efficiency" onClick={() => handleStep('cut_costs')} icon="✂️" />
-                <ActionBtn label="Raise Price" onClick={() => handleStep('raise_prices')} icon="💰" />
-                <ActionBtn label="Lower Price" onClick={() => handleStep('lower_prices')} icon="🏷️" />
+                <ActionBtn label="Invest in R&D" onClick={() => handleStep('invest_in_rd')} icon="🔬" />
+                <ActionBtn label="Expand Market" onClick={() => handleStep('expand_market')} icon="🌍" />
+                <ActionBtn label="Hire Staff" onClick={() => handleStep('hire_employees')} icon="👷" />
+                <ActionBtn label="Launch Product" onClick={() => handleStep('launch_product')} icon="🚀" />
+                <ActionBtn label="Cut Costs" onClick={() => handleStep('cut_costs')} icon="✂️" />
+                <ActionBtn label="Raise Prices" onClick={() => handleStep('raise_prices')} icon="💰" />
+                <ActionBtn label="Lower Prices" onClick={() => handleStep('lower_prices')} icon="🏷️" />
               </div>
             </div>
           </div>
 
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-            <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">Simulation Config</h2>
+          <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+            <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Simulation Config</h2>
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-slate-500 mb-1.5 block">Objective</label>
@@ -255,9 +341,9 @@ const Dashboard: React.FC = () => {
         </div>
 
         {/* Dashboard Grid */}
-        <div className="col-span-12 lg:col-span-9 grid grid-cols-12 gap-6">
+        <div className="col-span-12 lg:col-span-9 grid grid-cols-12 gap-4 content-start">
           <ChartCard title="Performance Trajectory" icon={<TrendingUp size={18} />} className="col-span-12 lg:col-span-8">
-            <div className="h-[300px]">
+            <div className="h-[230px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData}>
                   <defs>
@@ -270,27 +356,28 @@ const Dashboard: React.FC = () => {
                   <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 11, fill: '#94a3b8', fontWeight: 600}} />
                   <YAxis axisLine={false} tickLine={false} tick={{fontSize: 11, fill: '#94a3b8', fontWeight: 600}} />
                   <Tooltip 
+                    formatter={(v: any) => formatCurrency(v)}
                     contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', padding: '12px' }} 
                     itemStyle={{ fontWeight: 700, fontSize: '12px' }}
                   />
-                  <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px', fontSize: '12px', fontWeight: 600 }} />
-                  <Line type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={4} dot={{ r: 0 }} activeDot={{ r: 6, strokeWidth: 0 }} name="Revenue ($)" />
-                  <Line type="monotone" dataKey="profit" stroke="#10b981" strokeWidth={4} dot={{ r: 0 }} activeDot={{ r: 6, strokeWidth: 0 }} name="Net Profit ($)" />
+                  <Legend iconType="circle" wrapperStyle={{ paddingTop: '10px', fontSize: '12px', fontWeight: 600 }} />
+                  <Line type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={3} dot={{ r: 0 }} activeDot={{ r: 6, strokeWidth: 0 }} name="Revenue ($)" />
+                  <Line type="monotone" dataKey="profit" stroke="#10b981" strokeWidth={3} dot={{ r: 0 }} activeDot={{ r: 6, strokeWidth: 0 }} name="Net Profit ($)" />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </ChartCard>
 
           <ChartCard title="Market Dominance" icon={<PieChartIcon size={18} />} className="col-span-12 lg:col-span-4">
-            <div className="h-[300px]">
+            <div className="h-[230px] relative">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={pieData}
                     cx="50%" cy="50%"
-                    innerRadius={70}
-                    outerRadius={95}
-                    paddingAngle={8}
+                    innerRadius={62}
+                    outerRadius={86}
+                    paddingAngle={6}
                     dataKey="value"
                     stroke="none"
                   >
@@ -298,46 +385,46 @@ const Dashboard: React.FC = () => {
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Pie>
-                  <Tooltip contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)' }} />
+                  <Tooltip formatter={(v: any) => `${formatNumber(v)}%`} contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)' }} />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none mt-6">
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">You Hold</span>
-                <span className="text-3xl font-black text-slate-900">{formatNumber(state.market_share * 100)}%</span>
+                <span className="text-2xl font-black text-slate-900">{formatNumber(state.market_share * 100)}%</span>
               </div>
             </div>
           </ChartCard>
 
-          <div className="col-span-12 lg:col-span-6 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-            <div className="flex items-center justify-between mb-8">
+          <div className="col-span-12 lg:col-span-6 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2 text-slate-800">
                 <div className="text-blue-500"><History size={18} /></div>
                 <h3 className="font-black text-xs uppercase tracking-widest">Transaction History</h3>
               </div>
               <span className="text-[10px] font-black bg-slate-100 text-slate-500 px-2 py-1 rounded uppercase">{history.length} Events</span>
             </div>
-            <div className="overflow-auto h-[350px] pr-2 custom-scrollbar">
+            <div className="overflow-auto h-[260px] pr-2 custom-scrollbar">
               <table className="w-full text-left">
                 <thead className="sticky top-0 bg-white text-[10px] font-black text-slate-400 uppercase tracking-tighter">
                   <tr>
-                    <th className="pb-4">Quarter</th>
-                    <th className="pb-4">Decision</th>
-                    <th className="pb-4">Net Result</th>
-                    <th className="pb-4 text-right">Impact</th>
+                    <th className="pb-3">Quarter</th>
+                    <th className="pb-3">Decision</th>
+                    <th className="pb-3">Net Result</th>
+                    <th className="pb-3 text-right">Impact</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {history.slice().reverse().map((row, i) => (
                     <tr key={i} className="group transition-colors">
-                      <td className="py-4 text-xs font-black text-slate-400 group-hover:text-blue-500 transition-colors">Q{row.quarter}</td>
-                      <td className="py-4">
-                        <div className="text-xs font-bold text-slate-900 capitalize">{row.action?.replace('_', ' ')}</div>
+                      <td className="py-2.5 text-xs font-black text-slate-400 group-hover:text-blue-500 transition-colors">Q{row.quarter}</td>
+                      <td className="py-2.5">
+                        <div className="text-xs font-bold text-slate-900">{formatActionName(row.action)}</div>
                         <div className="text-[10px] font-bold text-slate-400">{row.event || 'Organic Market'}</div>
                       </td>
-                      <td className={`py-4 text-xs font-black ${row.profit >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                        ${row.profit.toLocaleString()}
+                      <td className={`py-2.5 text-xs font-black ${row.profit >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                        {formatCurrency(row.profit)}
                       </td>
-                      <td className="py-4 text-right">
+                      <td className="py-2.5 text-right">
                         <span className={`text-[10px] font-black px-2 py-1 rounded-full ${row.reward >= 0.5 ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>
                           {formatNumber(row.reward)}
                         </span>
@@ -349,24 +436,24 @@ const Dashboard: React.FC = () => {
             </div>
           </div>
 
-          <div className="col-span-12 lg:col-span-6 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-             <div className="flex items-center justify-between mb-8">
+          <div className="col-span-12 lg:col-span-6 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2 text-slate-800">
                 <div className="text-amber-500"><Trophy size={18} /></div>
                 <h3 className="font-black text-xs uppercase tracking-widest">Global Leaderboard</h3>
               </div>
               <button className="text-[10px] font-black text-blue-600 hover:underline uppercase">View All</button>
             </div>
-            <div className="space-y-4">
+            <div className="space-y-2.5">
               {leaderboard.length > 0 ? leaderboard.map((entry, i) => (
-                <div key={i} className="flex items-center justify-between p-3 rounded-xl border border-slate-50 hover:border-blue-100 hover:bg-blue-50/30 transition-all group">
-                  <div className="flex items-center gap-4">
+                <div key={i} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-50 hover:border-blue-100 hover:bg-blue-50/30 transition-all group">
+                  <div className="flex items-center gap-3">
                     <span className={`w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-black ${i < 3 ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-500'}`}>
                       {i + 1}
                     </span>
                     <div>
                       <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700 transition-colors">{entry.name}</div>
-                      <div className="text-[10px] font-bold text-slate-400">Quarter {entry.quarter} · ${entry.profit.toLocaleString()}</div>
+                      <div className="text-[10px] font-bold text-slate-400">Quarter {entry.quarter} · {formatCurrency(entry.profit)}</div>
                     </div>
                   </div>
                   <div className="text-xs font-black text-slate-900">
@@ -374,8 +461,8 @@ const Dashboard: React.FC = () => {
                   </div>
                 </div>
               )) : (
-                <div className="flex flex-col items-center justify-center h-[300px] text-slate-400">
-                   <Trophy size={48} className="opacity-10 mb-4" />
+                <div className="flex flex-col items-center justify-center h-[220px] text-slate-400">
+                   <Trophy size={40} className="opacity-10 mb-3" />
                    <p className="text-xs font-bold uppercase tracking-widest opacity-40">No records found</p>
                 </div>
               )}
@@ -485,6 +572,21 @@ const LoginPage = () => {
         <p className="text-center mt-8 text-slate-500 text-sm font-bold">
           No account? <Link to="/register" className="text-blue-500 hover:text-blue-400">Request Access</Link>
         </p>
+        <div className="mt-5 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 hover:bg-slate-700 transition-all"
+          >
+            Play as Guest (No Signup)
+          </button>
+          <Link
+            to="/watch-agent"
+            className="px-4 py-2.5 rounded-xl bg-indigo-600/20 border border-indigo-500/40 text-xs font-bold text-indigo-300 hover:bg-indigo-600/30 transition-all"
+          >
+            Watch AI Agent
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -575,11 +677,11 @@ const StatCard = ({ label, value, icon, color }: { label: string, value: string,
     indigo: "text-indigo-600 bg-indigo-50"
   };
   return (
-    <div className="flex items-center gap-4 p-4 rounded-2xl border border-slate-50 hover:border-slate-100 hover:bg-slate-50/50 transition-all group">
-      <div className={`p-3 rounded-xl transition-all group-hover:scale-110 ${colorClasses[color]}`}>{icon}</div>
+    <div className="flex items-center gap-3 p-2.5 rounded-xl border border-slate-50 hover:border-slate-100 hover:bg-slate-50/50 transition-all group">
+      <div className={`p-2 rounded-xl transition-all group-hover:scale-105 ${colorClasses[color]}`}>{icon}</div>
       <div>
-        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">{label}</div>
-        <div className="text-lg font-black text-slate-900 tracking-tight">{value}</div>
+        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{label}</div>
+        <div className="text-base font-black text-slate-900 tracking-tight">{value}</div>
       </div>
     </div>
   );
@@ -587,7 +689,7 @@ const StatCard = ({ label, value, icon, color }: { label: string, value: string,
 
 const MiniStat = ({ label, value }: { label: string, value: any }) => (
   <div className="text-center">
-    <div className="text-[8px] font-black text-slate-400 uppercase tracking-tighter mb-1">{label}</div>
+    <div className="text-[8px] font-black text-slate-400 uppercase tracking-tighter mb-0.5">{label}</div>
     <div className="text-xs font-black text-slate-700">{value}</div>
   </div>
 );
@@ -595,16 +697,16 @@ const MiniStat = ({ label, value }: { label: string, value: any }) => (
 const ActionBtn = ({ label, onClick, icon }: { label: string, onClick: () => void, icon?: string }) => (
   <button 
     onClick={onClick}
-    className="flex flex-col items-center justify-center gap-1.5 p-3 bg-slate-50 border border-slate-100 rounded-2xl hover:border-blue-200 hover:bg-blue-50 transition-all group active:scale-95"
+    className="flex flex-col items-center justify-center gap-1 p-2.5 bg-slate-50 border border-slate-100 rounded-xl hover:border-blue-200 hover:bg-blue-50 transition-all group active:scale-95"
   >
-    <span className="text-xl group-hover:scale-125 transition-all grayscale-[0.5] group-hover:grayscale-0">{icon}</span>
-    <span className="text-[10px] font-bold text-slate-500 group-hover:text-blue-600">{label}</span>
+    <span className="text-lg group-hover:scale-110 transition-all grayscale-[0.5] group-hover:grayscale-0">{icon}</span>
+    <span className="text-[10px] font-bold text-slate-600 group-hover:text-blue-600">{label}</span>
   </button>
 );
 
 const ChartCard = ({ title, icon, children, className }: { title: string, icon: any, children: any, className?: string }) => (
-  <div className={`bg-white p-6 rounded-2xl shadow-sm border border-slate-200 relative ${className}`}>
-    <div className="flex items-center gap-2 mb-8 text-slate-800">
+  <div className={`bg-white p-4 rounded-2xl shadow-sm border border-slate-200 relative ${className}`}>
+    <div className="flex items-center gap-2 mb-3 text-slate-800">
       <div className="text-blue-500">{icon}</div>
       <h3 className="font-black text-xs uppercase tracking-widest">{title}</h3>
     </div>
@@ -616,16 +718,15 @@ const ChartCard = ({ title, icon, children, className }: { title: string, icon: 
 const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/" element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        } />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm font-bold">Loading...</div>}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/watch-agent" element={<WatchAgentPage />} />
+          <Route path="/" element={<Dashboard />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 };

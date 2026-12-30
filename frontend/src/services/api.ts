@@ -41,4 +41,24 @@ export const simulationApi = {
   getLeaderboard: () => api.get('/simulation/leaderboard'),
 };
 
+export const guestApi = {
+  getState: (guestId?: string | null, task = 'grow_market_share', difficulty = 'medium') =>
+    api.get('/simulation/guest/state', { params: { guest_id: guestId || undefined, task, difficulty } }),
+  step: (guestId: string, action: string, amount: number) =>
+    api.post('/simulation/guest/step', { guest_id: guestId, action, amount }),
+  reset: (guestId: string | null, task: string, difficulty: string, seed?: number) =>
+    api.post('/simulation/guest/reset', { guest_id: guestId, task, difficulty, seed }),
+  getHistory: (guestId: string) =>
+    api.get('/simulation/guest/history', { params: { guest_id: guestId } }),
+};
+
+export const agentApi = {
+  reset: (task: string, difficulty = 'medium', seed = 42) =>
+    api.post('/simulation/agent-reset', { task, difficulty, seed }),
+  step: (sessionId: string | null, task: string, difficulty = 'medium', seed = 42) =>
+    api.post('/simulation/agent-step', { session_id: sessionId, task, difficulty, seed }),
+  compare: (task: string, difficulty = 'medium', seed = 42) =>
+    api.post('/simulation/agent-compare', { task, difficulty, seed }),
+};
+
 export default api;
