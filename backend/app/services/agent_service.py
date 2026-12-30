@@ -15,6 +15,9 @@ def _fmt_usd(amount: float) -> str:
 
 def decide_agent_action(state: Dict[str, Any], task: str) -> Tuple[str, float, str]:
     """Choose a strategic action and explain why in plain English."""
+    if task == "goldiq_ceo":
+        return decide_goldiq_action(state)
+
     profit = float(state.get("profit", 0.0))
     revenue = max(float(state.get("revenue", 1.0)), 1.0)
     costs = float(state.get("costs", 0.0))
@@ -134,4 +137,74 @@ def decide_agent_action(state: Dict[str, Any], task: str) -> Tuple[str, float, s
         "expand_market",
         6000.0,
         f"Strong profit ({_fmt_usd(profit)}) and {satisfaction * 100:.0f}% satisfaction; expanding market ($6,000) to scale revenue.",
+    )
+
+
+def decide_goldiq_action(state: Dict[str, Any]) -> Tuple[str, float, str]:
+    """Rule-based GoldiQ CEO strategist (sample planning data)."""
+    g = state.get("goldiq_metrics") or {}
+    margin = float(g.get("margin_pct", 0.0))
+    gold_rate = float(g.get("gold_rate_per_g", 72.0))
+    last_gold = float(g.get("last_approved_gold_rate", gold_rate))
+    gold_move_pct = ((gold_rate - last_gold) / last_gold * 100.0) if last_gold > 0 else 0.0
+    conversion = float(g.get("conversion_pct", 1.8))
+    rating = float(g.get("reviews_rating", 4.75))
+    returns = float(g.get("return_pct", 3.2))
+    orders = int(g.get("orders_per_month", 12))
+
+    # 1. Margin floor: 25%
+    if margin < 25.0:
+        return (
+            "raise_price",
+            0.0,
+            f"Margin fell to {margin:.1f}% (below 25% floor); raising LR-0051 price to protect unit economics.",
+        )
+
+    # 2. Gold move > 5% from last approval -> price review decision
+    if abs(gold_move_pct) > 5.0:
+        if gold_move_pct > 5.0:
+            return (
+                "raise_price",
+                0.0,
+                f"Gold moved +{gold_move_pct:.1f}% from last approved ${_fmt_usd(last_gold).lstrip('$')}/g; completing price review and raising LR-0051 price.",
+            )
+        return (
+            "hold",
+            0.0,
+            f"Gold moved {gold_move_pct:.1f}% from last approved ${_fmt_usd(last_gold).lstrip('$')}/g; completing price review and holding price to capture margin.",
+        )
+
+    # 3. Bad reviews / high returns -> quality fix before any discount
+    if rating < 4.55 or returns > 5.0:
+        return (
+            "quality_fix",
+            300.0,
+            f"Reviews at {rating:.2f}★ with {returns:.1f}% returns; running quality & sizing fix before any discounting.",
+        )
+
+    # 4. Low conversion -> photos/content before ads
+    if conversion < 1.8:
+        return (
+            "improve_photos_video",
+            350.0,
+            f"Conversion is {conversion:.2f}% (below 1.8%); improving LR-0051 photos & video before spending on Etsy Ads.",
+        )
+
+    # 5. Growth when fundamentals are healthy
+    if orders < 16:
+        return (
+            "etsy_ads",
+            500.0,
+            f"Healthy {margin:.1f}% margin and {conversion:.2f}% conversion; scaling Etsy Ads ($500) to lift monthly orders from {orders}.",
+        )
+    if g.get("karat_focus") != "14K":
+        return (
+            "push_14k",
+            0.0,
+            f"Strong {orders} orders/mo; pushing 14K LR-0051 for best cost-to-demand balance.",
+        )
+    return (
+        "instagram_content",
+        250.0,
+        f"Margin ({margin:.1f}%), rating ({rating:.2f}★), and conversion ({conversion:.2f}%) are strong; posting Instagram Reels ($250).",
     )

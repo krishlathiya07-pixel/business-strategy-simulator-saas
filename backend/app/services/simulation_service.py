@@ -6,12 +6,18 @@ from sqlalchemy.orm import Session
 from backend.app.models.simulation import GameSession, GameHistory, User
 from backend.app.services.agent_service import decide_agent_action
 from backend.environment import BusinessStrategyEnv
+from backend.goldiq_env import GoldiQEnv
 
 class SimulationService:
-    def _get_env_for_session(self, session: GameSession) -> BusinessStrategyEnv:
-        env = BusinessStrategyEnv(
+    def _create_env(self, task: str, seed: int = 42, difficulty: str = "medium"):
+        if task == "goldiq_ceo":
+            return GoldiQEnv(task=task, seed=seed, difficulty=difficulty)
+        return BusinessStrategyEnv(task=task, seed=seed, difficulty=difficulty)
+
+    def _get_env_for_session(self, session: GameSession):
+        env = self._create_env(
             task=session.task,
-            seed=42, # In a real app, we might store the seed in the session
+            seed=42,
             difficulty=session.state_data.get("difficulty", "medium")
         )
         env.load_state(session.state_data)
@@ -84,7 +90,7 @@ class SimulationService:
             GameSession.is_done == False
         ).update({"is_done": True})
         
-        env = BusinessStrategyEnv(task=task, seed=seed or 42, difficulty=difficulty)
+        env = self._create_env(task=task, seed=seed or 42, difficulty=difficulty)
         state = env.reset()
         
         session = GameSession(
@@ -185,7 +191,7 @@ class SimulationService:
         gid = guest_id or str(uuid.uuid4())
         if gid not in self._guest_sessions:
             self._evict_if_needed(self._guest_sessions)
-        env = BusinessStrategyEnv(task=task, seed=seed or 42, difficulty=difficulty)
+        env = self._create_env(task=task, seed=seed or 42, difficulty=difficulty)
         state = env.reset()
         self._guest_sessions[gid] = {
             "env": env,
@@ -247,7 +253,7 @@ class SimulationService:
     ) -> Dict[str, Any]:
         sid = str(uuid.uuid4())
         self._evict_if_needed(self._agent_sessions)
-        env = BusinessStrategyEnv(task=task, seed=seed or 42, difficulty=difficulty)
+        env = self._create_env(task=task, seed=seed or 42, difficulty=difficulty)
         state = env.reset()
         self._agent_sessions[sid] = env
         return {"session_id": sid, "state": state}
@@ -263,7 +269,7 @@ class SimulationService:
         if not sid or sid not in self._agent_sessions:
             sid = str(uuid.uuid4())
             self._evict_if_needed(self._agent_sessions)
-            self._agent_sessions[sid] = BusinessStrategyEnv(
+            self._agent_sessions[sid] = self._create_env(
                 task=task, seed=seed or 42, difficulty=difficulty
             )
         env = self._agent_sessions[sid]
@@ -298,6 +304,18 @@ class SimulationService:
         }
 
     def _compute_reward_breakdown(self, state: Dict[str, Any]) -> Dict[str, float]:
+        if state.get("task") == "goldiq_ceo":
+            g = state.get("goldiq_metrics") or {}
+            profit_points = round(float(state.get("profit", 0.0)) / 5000.0, 3)
+            orders_points = round(float(g.get("orders_per_month", 12)) / 10.0, 3)
+            rating_points = round(float(g.get("reviews_rating", 4.75)) / 2.5, 3)
+            total = round(max(profit_points + orders_points + rating_points, 0.0), 3)
+            return {
+                "profit_points": profit_points,
+                "orders_points": orders_points,
+                "rating_points": rating_points,
+                "total": total,
+            }
         profit_points = round(float(state.get("profit", 0.0)) / 50000.0, 3)
         share_points = round(float(state.get("market_share", 0.0)) * 5.0, 3)
         csat_points = round(float(state.get("customer_satisfaction", 0.0)) * 2.0, 3)
@@ -318,7 +336,7 @@ class SimulationService:
         used_seed = seed if seed is not None else 42
 
         # Run Rule-Based Agent
-        rule_env = BusinessStrategyEnv(task=task, seed=used_seed, difficulty=difficulty)
+        rule_env = self._create_env(task=task, seed=used_seed, difficulty=difficulty)
         rule_state = rule_env.reset()
         rule_total = 0.0
         while not rule_state.get("done", False):
@@ -328,12 +346,14 @@ class SimulationService:
 
         # Run Random Agent on identical seed and task
         rng = random.Random(used_seed)
-        rand_env = BusinessStrategyEnv(task=task, seed=used_seed, difficulty=difficulty)
+        rand_env = self._create_env(task=task, seed=used_seed, difficulty=difficulty)
         rand_state = rand_env.reset()
         rand_total = 0.0
+        actions_pool = GoldiQEnv.ACTIONS if task == "goldiq_ceo" else BusinessStrategyEnv.ACTIONS
+        amounts_pool = [0, 250, 350, 500] if task == "goldiq_ceo" else [0, 3000, 5000, 8000]
         while not rand_state.get("done", False):
-            action = rng.choice(BusinessStrategyEnv.ACTIONS)
-            amount = float(rng.choice([0, 3000, 5000, 8000]))
+            action = rng.choice(actions_pool)
+            amount = float(rng.choice(amounts_pool))
             rand_state = rand_env.step(action, amount)
             rand_total += float(rand_state.get("reward", 0.0))
 

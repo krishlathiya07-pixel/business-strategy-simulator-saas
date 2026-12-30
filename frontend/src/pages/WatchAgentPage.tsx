@@ -12,8 +12,10 @@ import { formatActionName, formatCurrency, formatSignedCurrency } from '../utils
 
 interface RewardBreakdown {
   profit_points: number;
-  share_points: number;
-  csat_points: number;
+  share_points?: number;
+  csat_points?: number;
+  orders_points?: number;
+  rating_points?: number;
   total: number;
 }
 
@@ -43,6 +45,7 @@ const TASK_OPTIONS = [
   { id: 'survive', label: 'Survival (4Q)' },
   { id: 'grow_market_share', label: 'Grow Share (8Q)' },
   { id: 'scale_profitably', label: 'Scale Profitably (12Q)' },
+  { id: 'goldiq_ceo', label: 'GoldiQ CEO (Sample)' },
 ];
 
 const SPEED_OPTIONS = [
@@ -300,6 +303,17 @@ export const WatchAgentPage: React.FC = () => {
           </div>
         </section>
 
+        {task === 'goldiq_ceo' ? (
+          <section className="bg-amber-950/40 border border-amber-500/40 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-amber-200">
+              Planning simulator - sample data • LR-0051 Hidden Halo Ring (10K / 14K / 18K made to order in India)
+            </span>
+            <span className="text-[11px] text-amber-300/90 font-semibold">
+              Margin floor: 25% • Gold &gt;5% move triggers price review
+            </span>
+          </section>
+        ) : null}
+
         {/* Live 5-Node Workflow Pipeline */}
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 items-stretch">
           <WorkflowNode
@@ -312,16 +326,26 @@ export const WatchAgentPage: React.FC = () => {
             accent="blue"
           >
             {obs ? (
-              <div className="space-y-1.5 text-xs">
-                <MetricRow label="Quarter" value={`Q${obs.quarter}`} />
-                <MetricRow label="Revenue" value={formatCurrency(obs.revenue)} />
-                <MetricRow label="Profit" value={formatCurrency(obs.profit)} />
-                <MetricRow label="Share" value={`${(Number(obs.market_share) * 100).toFixed(1)}%`} />
-                <MetricRow
-                  label="CSAT / Quality"
-                  value={`${(Number(obs.customer_satisfaction) * 100).toFixed(0)}% / ${(Number(obs.product_quality) * 100).toFixed(0)}%`}
-                />
-              </div>
+              obs.goldiq_metrics ? (
+                <div className="space-y-1.5 text-xs">
+                  <MetricRow label="Quarter" value={`Q${obs.quarter}`} />
+                  <MetricRow label="Gold / Price" value={`${formatCurrency(obs.goldiq_metrics.gold_rate_per_g)}/g · ${formatCurrency(obs.goldiq_metrics.selling_price, 0)}`} />
+                  <MetricRow label="Margin" value={`${Number(obs.goldiq_metrics.margin_pct).toFixed(1)}%`} />
+                  <MetricRow label="Orders / Conv" value={`${obs.goldiq_metrics.orders_per_month}/mo · ${Number(obs.goldiq_metrics.conversion_pct).toFixed(2)}%`} />
+                  <MetricRow label="Rating / Ret" value={`${Number(obs.goldiq_metrics.reviews_rating).toFixed(2)}★ · ${Number(obs.goldiq_metrics.return_pct).toFixed(1)}%`} />
+                </div>
+              ) : (
+                <div className="space-y-1.5 text-xs">
+                  <MetricRow label="Quarter" value={`Q${obs.quarter}`} />
+                  <MetricRow label="Revenue" value={formatCurrency(obs.revenue)} />
+                  <MetricRow label="Profit" value={formatCurrency(obs.profit)} />
+                  <MetricRow label="Share" value={`${(Number(obs.market_share) * 100).toFixed(1)}%`} />
+                  <MetricRow
+                    label="CSAT / Quality"
+                    value={`${(Number(obs.customer_satisfaction) * 100).toFixed(0)}% / ${(Number(obs.product_quality) * 100).toFixed(0)}%`}
+                  />
+                </div>
+              )
             ) : (
               <p className="text-xs text-slate-500">Initializing...</p>
             )}
@@ -421,14 +445,29 @@ export const WatchAgentPage: React.FC = () => {
                       <span>Profit pts</span>
                       <span className="font-bold text-slate-200">{latestTrace.reward_breakdown.profit_points.toFixed(3)}</span>
                     </div>
-                    <div className="flex justify-between text-slate-400">
-                      <span>Share pts</span>
-                      <span className="font-bold text-slate-200">{latestTrace.reward_breakdown.share_points.toFixed(3)}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-400">
-                      <span>CSAT pts</span>
-                      <span className="font-bold text-slate-200">{latestTrace.reward_breakdown.csat_points.toFixed(3)}</span>
-                    </div>
+                    {latestTrace.reward_breakdown.orders_points !== undefined && latestTrace.reward_breakdown.orders_points !== null ? (
+                      <>
+                        <div className="flex justify-between text-slate-400">
+                          <span>Orders pts</span>
+                          <span className="font-bold text-slate-200">{latestTrace.reward_breakdown.orders_points.toFixed(3)}</span>
+                        </div>
+                        <div className="flex justify-between text-slate-400">
+                          <span>Rating pts</span>
+                          <span className="font-bold text-slate-200">{(latestTrace.reward_breakdown.rating_points ?? 0).toFixed(3)}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex justify-between text-slate-400">
+                          <span>Share pts</span>
+                          <span className="font-bold text-slate-200">{(latestTrace.reward_breakdown.share_points ?? 0).toFixed(3)}</span>
+                        </div>
+                        <div className="flex justify-between text-slate-400">
+                          <span>CSAT pts</span>
+                          <span className="font-bold text-slate-200">{(latestTrace.reward_breakdown.csat_points ?? 0).toFixed(3)}</span>
+                        </div>
+                      </>
+                    )}
                     <div className="flex justify-between border-t border-slate-800 pt-1 text-emerald-400 font-black">
                       <span>Total</span>
                       <span>{latestTrace.reward_breakdown.total.toFixed(3)}</span>

@@ -1,7 +1,7 @@
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
-TaskType = Literal["survive", "grow_market_share", "scale_profitably"]
+TaskType = Literal["survive", "grow_market_share", "scale_profitably", "goldiq_ceo"]
 DifficultyType = Literal["easy", "medium", "hard"]
 ActionType = Literal[
     "increase_marketing",
@@ -14,6 +14,15 @@ ActionType = Literal[
     "expand_market",
     "raise_prices",
     "lower_prices",
+    "raise_price",
+    "cut_price_discount",
+    "etsy_ads",
+    "instagram_content",
+    "new_design_launch",
+    "improve_photos_video",
+    "push_14k",
+    "quality_fix",
+    "hold",
 ]
 
 
@@ -48,6 +57,7 @@ class SimulationState(BaseModel):
     chart_profit: Optional[List[float]] = []
     chart_share: Optional[List[float]] = []
     news_feed: Optional[List[dict]] = []
+    goldiq_metrics: Optional[Dict[str, Any]] = None
 
 
 class SimulationStep(BaseModel):
@@ -98,8 +108,10 @@ class AgentActionOut(BaseModel):
 
 class RewardBreakdown(BaseModel):
     profit_points: float
-    share_points: float
-    csat_points: float
+    share_points: Optional[float] = None
+    csat_points: Optional[float] = None
+    orders_points: Optional[float] = None
+    rating_points: Optional[float] = None
     total: float
 
 

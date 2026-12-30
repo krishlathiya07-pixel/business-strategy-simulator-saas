@@ -89,17 +89,19 @@ const Dashboard: React.FC = () => {
     }
   };
 
-  const handleReset = async () => {
+  const handleReset = async (overrideTask?: string) => {
+    const taskToUse = overrideTask || selectedTask;
+    if (overrideTask) setSelectedTask(overrideTask);
     try {
       if (isGuest) {
-        const res = await guestApi.reset(guestId, selectedTask, selectedDifficulty, Math.floor(Math.random() * 10000));
+        const res = await guestApi.reset(guestId, taskToUse, selectedDifficulty, Math.floor(Math.random() * 10000));
         const gid = res.data.guest_id;
         setGuestId(gid);
         sessionStorage.setItem('guest_id', gid);
         setState(res.data);
         setHistory([]);
       } else {
-        const res = await simulationApi.reset(selectedTask, selectedDifficulty, Math.floor(Math.random() * 10000));
+        const res = await simulationApi.reset(taskToUse, selectedDifficulty, Math.floor(Math.random() * 10000));
         setState(res.data);
         setHistory([]);
       }
@@ -240,6 +242,17 @@ const Dashboard: React.FC = () => {
             >
               Play as Guest
             </a>
+            <button
+              type="button"
+              onClick={() => handleReset('goldiq_ceo')}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-all shadow-sm ${
+                state.task === 'goldiq_ceo'
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40'
+              }`}
+            >
+              GoldiQ CEO (Sample)
+            </button>
             <Link
               to="/watch-agent"
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black transition-all shadow-sm"
@@ -253,6 +266,30 @@ const Dashboard: React.FC = () => {
       <main className="grid grid-cols-12 gap-4 p-4 sm:p-6 max-w-[1600px] mx-auto">
         {/* Sidebar Controls */}
         <div className="col-span-12 lg:col-span-3 space-y-4">
+          {state.goldiq_metrics ? (
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-200/70 px-2 py-0.5 rounded">
+                  Planning simulator - sample data
+                </span>
+                <span className="text-[10px] font-bold text-amber-700">{state.goldiq_metrics.karat_focus}</span>
+              </div>
+              <div className="text-xs font-black text-slate-900">{state.goldiq_metrics.product_sku}</div>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                <div className="flex justify-between"><span className="text-slate-500">Gold/g</span><span className="font-bold">{formatCurrency(state.goldiq_metrics.gold_rate_per_g)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Cost</span><span className="font-bold">{formatCurrency(state.goldiq_metrics.ring_cost, 0)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Price</span><span className="font-bold">{formatCurrency(state.goldiq_metrics.selling_price, 0)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Margin</span><span className={`font-bold ${state.goldiq_metrics.margin_pct < 25 ? 'text-rose-600' : 'text-emerald-700'}`}>{formatNumber(state.goldiq_metrics.margin_pct, 1)}%</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Etsy Fee</span><span className="font-bold">{formatNumber(state.goldiq_metrics.etsy_fees_pct, 1)}%</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Orders</span><span className="font-bold">{state.goldiq_metrics.orders_per_month}/mo</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Conv</span><span className="font-bold">{formatNumber(state.goldiq_metrics.conversion_pct, 2)}%</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Rating</span><span className="font-bold">{formatNumber(state.goldiq_metrics.reviews_rating, 2)}★</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Returns</span><span className="font-bold">{formatNumber(state.goldiq_metrics.return_pct, 1)}%</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Ad Spend</span><span className="font-bold">{formatCurrency(state.goldiq_metrics.ad_spend, 0)}</span></div>
+                <div className="flex justify-between col-span-2 pt-1 border-t border-amber-200"><span className="text-slate-600 font-bold">Cash</span><span className="font-black text-slate-900">{formatCurrency(state.goldiq_metrics.cash)}</span></div>
+              </div>
+            </div>
+          ) : null}
           <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest">Financial Summary</h2>
@@ -289,14 +326,30 @@ const Dashboard: React.FC = () => {
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <ActionBtn label="Marketing" onClick={() => handleStep('increase_marketing')} icon="📣" />
-                <ActionBtn label="Invest in R&D" onClick={() => handleStep('invest_in_rd')} icon="🔬" />
-                <ActionBtn label="Expand Market" onClick={() => handleStep('expand_market')} icon="🌍" />
-                <ActionBtn label="Hire Staff" onClick={() => handleStep('hire_employees')} icon="👷" />
-                <ActionBtn label="Launch Product" onClick={() => handleStep('launch_product')} icon="🚀" />
-                <ActionBtn label="Cut Costs" onClick={() => handleStep('cut_costs')} icon="✂️" />
-                <ActionBtn label="Raise Prices" onClick={() => handleStep('raise_prices')} icon="💰" />
-                <ActionBtn label="Lower Prices" onClick={() => handleStep('lower_prices')} icon="🏷️" />
+                {state.task === 'goldiq_ceo' ? (
+                  <>
+                    <ActionBtn label="Raise Price" onClick={() => handleStep('raise_price')} icon="💎" />
+                    <ActionBtn label="Cut Price" onClick={() => handleStep('cut_price_discount')} icon="🏷️" />
+                    <ActionBtn label="Etsy Ads" onClick={() => handleStep('etsy_ads')} icon="📣" />
+                    <ActionBtn label="IG Content" onClick={() => handleStep('instagram_content')} icon="📱" />
+                    <ActionBtn label="New Design" onClick={() => handleStep('new_design_launch')} icon="✨" />
+                    <ActionBtn label="Photos/Video" onClick={() => handleStep('improve_photos_video')} icon="📸" />
+                    <ActionBtn label="Push 14K" onClick={() => handleStep('push_14k')} icon="🪙" />
+                    <ActionBtn label="Quality Fix" onClick={() => handleStep('quality_fix')} icon="🛠️" />
+                    <ActionBtn label="Hold" onClick={() => handleStep('hold')} icon="⏸️" />
+                  </>
+                ) : (
+                  <>
+                    <ActionBtn label="Marketing" onClick={() => handleStep('increase_marketing')} icon="📣" />
+                    <ActionBtn label="Invest in R&D" onClick={() => handleStep('invest_in_rd')} icon="🔬" />
+                    <ActionBtn label="Expand Market" onClick={() => handleStep('expand_market')} icon="🌍" />
+                    <ActionBtn label="Hire Staff" onClick={() => handleStep('hire_employees')} icon="👷" />
+                    <ActionBtn label="Launch Product" onClick={() => handleStep('launch_product')} icon="🚀" />
+                    <ActionBtn label="Cut Costs" onClick={() => handleStep('cut_costs')} icon="✂️" />
+                    <ActionBtn label="Raise Prices" onClick={() => handleStep('raise_prices')} icon="💰" />
+                    <ActionBtn label="Lower Prices" onClick={() => handleStep('lower_prices')} icon="🏷️" />
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -314,6 +367,7 @@ const Dashboard: React.FC = () => {
                   <option value="survive">Survival Protocol (4 Q)</option>
                   <option value="grow_market_share">Aggressive Growth (8 Q)</option>
                   <option value="scale_profitably">Profit Optimization (12 Q)</option>
+                  <option value="goldiq_ceo">GoldiQ CEO — LR-0051 (8 Q)</option>
                 </select>
               </div>
               <div>
@@ -331,7 +385,7 @@ const Dashboard: React.FC = () => {
                 </div>
               </div>
               <button 
-                onClick={handleReset}
+                onClick={() => handleReset()}
                 className="w-full py-3 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-100 active:scale-[0.98]"
               >
                 <RotateCcw size={16} /> Deploy New Simulation
@@ -494,7 +548,7 @@ const Dashboard: React.FC = () => {
                </div>
             </div>
             <button 
-              onClick={handleReset}
+              onClick={() => handleReset()}
               className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-slate-800 transition-all shadow-xl shadow-slate-200 active:scale-[0.98]"
             >
               Initialize New Session
